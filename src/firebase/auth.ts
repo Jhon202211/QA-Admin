@@ -304,5 +304,17 @@ export const authProvider = {
       return Promise.reject(error);
     }
   },
-  getPermissions: () => Promise.resolve(),
+  getPermissions: async () => {
+    const user = auth.currentUser;
+    if (!user) return Promise.resolve({ role: 'user' as const });
+    try {
+      const tokenResult = await user.getIdTokenResult();
+      if (tokenResult.claims.admin === true) {
+        return { role: 'admin' as const };
+      }
+    } catch {
+      // claim no disponible temporalmente
+    }
+    return { role: 'user' as const };
+  },
 };

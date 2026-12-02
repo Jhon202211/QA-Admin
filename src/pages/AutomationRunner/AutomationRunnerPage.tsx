@@ -65,10 +65,14 @@ import { seedAutomationCases } from '../../firebase/seedData';
 import { io } from 'socket.io-client';
 import { cleanAndSeedAutomation } from '../../firebase/fixAutomationData';
 import { TestResultsList } from '../TestResults/TestResultsPage';
+import {
+  AUTOMATION_API_BASE_URL,
+  AUTOMATION_SOCKET_URL,
+  automationAuthHeaders,
+} from '../../utils/automationApi';
 
-const API_BASE_URL = 'http://localhost:9000/api/tests';
-const SOCKET_URL = 'http://localhost:9000';
-const API_TOKEN = 'valid_token';
+const API_BASE_URL = AUTOMATION_API_BASE_URL;
+const SOCKET_URL = AUTOMATION_SOCKET_URL;
 
 interface LogEntry {
   type: 'stdout' | 'stderr';
@@ -154,10 +158,7 @@ const RunButton = ({ record, onShowLogs }: { record: any, onShowLogs: (id: strin
     try {
       const response = await fetch(`${API_BASE_URL}/execute`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${API_TOKEN}`
-        },
+        headers: automationAuthHeaders(),
         body: JSON.stringify({
           test_file: record.test_file,
           executionType: 'individual'
@@ -329,7 +330,9 @@ const useTestFiles = () => {
   useEffect(() => {
     const fetchFiles = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/files`);
+        const response = await fetch(`${API_BASE_URL}/files`, {
+          headers: automationAuthHeaders(),
+        });
         if (response.ok) {
           const data = await response.json();
           setFiles(data);

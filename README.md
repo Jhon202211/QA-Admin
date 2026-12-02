@@ -30,20 +30,73 @@ El sistema permite integrar y ejecutar pruebas automatizadas de Playwright direc
 
 ### Configuración de Automatización
 
-Para que la automatización funcione en local, debes configurar las variables de entorno específicas en `.env.automation`:
+1. Copia la plantilla (no se versiona con secretos reales):
+
+```bash
+cp .env.automation.example .env.automation
+```
+
+2. Completa `.env.automation` (ignorado por Git):
 
 ```env
 BASE_URL=https://tu-sitio-a-testear.com
-# Otras variables necesarias para tus tests de Playwright
+USER_EMAIL=...
+USER_PASSWORD=...
 ```
 
-### Ejecución del Servidor de Automatización
+3. En `.env` define el mismo token para el servidor y el frontend:
 
-Es necesario tener corriendo el servidor local para poder listar y ejecutar los archivos `.spec.ts`:
+```env
+AUTOMATION_SERVER_TOKEN=un_token_largo_aleatorio
+VITE_AUTOMATION_SERVER_TOKEN=el_mismo_valor
+```
+
+El servidor escucha en `127.0.0.1:9000` por defecto y exige `Authorization: Bearer <token>` en `/api/tests/*`.
+
+Opcional: `FIREBASE_SERVICE_ACCOUNT_JSON` en `.env` para que el automation-server escriba en Firestore con Admin SDK (recomendado tras desplegar `firestore.rules`).
+
+### Ejecución del Servidor de Automatización
 
 ```bash
 npm run automation:server
 ```
+
+### Seguridad de automatización
+
+- **No commitees** `.env.automation`: usa `.env.automation.example`.
+- Si las credenciales llegaron al historial de Git, **rótalas** en el entorno apuntado por `BASE_URL` antes de seguir.
+- Purga opcional del historial (solo con acuerdo del equipo):
+
+```bash
+# Requiere git-filter-repo o BFG instalados; haz backup antes.
+git filter-repo --path .env.automation --invert-paths
+```
+
+---
+
+## Seguridad y Firestore
+
+### Reglas versionadas
+
+Las reglas viven en `firestore.rules`. Despliega con Firebase CLI:
+
+```bash
+firebase deploy --only firestore:rules
+```
+
+Cubren aislamiento de `ia_chat_*`, protección de agentes `system` en `ai_agents`, y acceso autenticado a colecciones de QA.
+
+### Rol administrador
+
+Para editar agentes de sistema, asigna el claim `admin: true`. Ver [docs/firebase-admin-claim.md](docs/firebase-admin-claim.md).
+
+### Proxy LLM en producción
+
+En Cloudflare Pages, configura `ALLOWED_ORIGINS` (lista separada por comas) con el dominio oficial de QAScope. Sin ello, orígenes externos no recibirán cabeceras CORS en `/proxy/*`.
+
+### Checklist de verificación manual
+
+Tras desplegar reglas y claims: login → chat → generación IA → ejecución Playwright local → subida de evidencia (si aplica). No deben aparecer `permission-denied` inesperados en flujos habituales.
 
 ---
 
@@ -235,6 +288,7 @@ src/
 │   ├── dataProvider.ts          ← Adaptador de datos para Firestore
 │   └── fixAutomationData.ts     ← Script de sincronización de tests
 ├── automation-server.js         ← Servidor local de ejecución
+├── firestore.rules              ← Reglas de acceso Firestore
 ├── playwright.config.ts         ← Configuración de Playwright
-└── .env.automation              ← Variables para tests automáticos
+└── .env.automation.example      ← Plantilla (copiar a .env.automation local)
 ```

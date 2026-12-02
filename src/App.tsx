@@ -223,7 +223,7 @@ const Footer = () => {
       background: 'transparent', 
       fontFamily: "'Ubuntu Sans', sans-serif" 
     }}>
-      © 2026 QAScope - Suite de pruebas | v3.2.0
+      © 2026 QAScope - Suite de pruebas | v4.0.0
     </Box>
   );
 };

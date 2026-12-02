@@ -270,7 +270,7 @@ export const ChatbotPage = () => {
       // Si es el primer mensaje real, actualizar el título
       const userMsgs = messages.filter(m => m.role === 'user');
       if (userMsgs.length === 0) {
-        await updateLailaConversationTitle(convId, text.substring(0, 30) + (text.length > 30 ? '...' : ''));
+        await updateLailaConversationTitle(uid, convId, text.substring(0, 30) + (text.length > 30 ? '...' : ''));
       }
     }
 
@@ -318,7 +318,7 @@ export const ChatbotPage = () => {
   const handleArchive = async () => {
     if (!currentConversationId || !uid) return;
     try {
-      await archiveLailaConversation(currentConversationId, true);
+      await archiveLailaConversation(uid, currentConversationId, true);
       setCurrentConversationId(null);
       setMessages([]);
       localStorage.removeItem(conversationStorageKey(uid));
@@ -332,7 +332,7 @@ export const ChatbotPage = () => {
   const handleUnarchive = async (id: string) => {
     if (!uid) return;
     try {
-      await archiveLailaConversation(id, false);
+      await archiveLailaConversation(uid, id, false);
       setCurrentConversationId(id);
       localStorage.setItem(conversationStorageKey(uid), id);
       setArchivedPreviewId(null);
@@ -350,9 +350,9 @@ export const ChatbotPage = () => {
   };
 
   const handleRename = async () => {
-    if (!editingConversationId || !renameValue.trim()) return;
+    if (!editingConversationId || !renameValue.trim() || !uid) return;
     try {
-      await updateLailaConversationTitle(editingConversationId, renameValue.trim());
+      await updateLailaConversationTitle(uid, editingConversationId, renameValue.trim());
       setRenameDialogOpen(false);
       setEditingConversationId(null);
       notify('Nombre actualizado', { type: 'info' });
@@ -367,9 +367,9 @@ export const ChatbotPage = () => {
   };
 
   const handleDelete = async () => {
-    if (!deletingConversationId) return;
+    if (!deletingConversationId || !uid) return;
     try {
-      await deleteLailaConversation(deletingConversationId);
+      await deleteLailaConversation(uid, deletingConversationId);
       setDeleteDialogOpen(false);
       setDeletingConversationId(null);
       if (archivedPreviewId === deletingConversationId) {

@@ -2,6 +2,7 @@ import {
   addDoc,
   collection,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
@@ -21,6 +22,13 @@ const LEGACY_MESSAGES_COLLECTION = 'openlaila_messages';
 const LEGACY_CONVERSATIONS_COLLECTION = 'openlaila_conversations';
 
 const migrationStorageKey = (userId: string) => `ia_chat_firestore_migrated_${userId}`;
+
+const assertConversationOwner = async (conversationId: string, userId: string): Promise<void> => {
+  const snap = await getDoc(doc(db, CONVERSATIONS_COLLECTION, conversationId));
+  if (!snap.exists() || snap.data().userId !== userId) {
+    throw new Error('No tienes permiso para acceder a esta conversación');
+  }
+};
 
 /**
  * Copia conversaciones y mensajes del usuario desde colecciones legadas (una vez).
@@ -111,38 +119,67 @@ export const subscribeToLailaMessages = (
   onChange: (messages: LailaMessage[]) => void,
   onError?: (error: unknown) => void
 ): (() => void) => {
-  const q = query(
-    collection(db, MESSAGES_COLLECTION),
-    where('conversationId', '==', conversationId)
-  );
+  let messagesUnsub: (() => void) | undefined;
+  let cancelled = false;
 
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const messages = snapshot.docs
-        .map((d) => {
-          const data = d.data();
-          if (data.userId !== userId) return null;
-          
-          return {
-            id: d.id,
-            userId: data.userId,
-            conversationId: data.conversationId,
-            role: data.role as LailaMessageRole,
-            content: data.content as string,
-            createdAt: (data.createdAt as Timestamp)?.toDate() || new Date(),
-            sources: data.sources as string[] | undefined,
-          } as LailaMessage;
-        })
-        .filter((m): m is LailaMessage => m !== null)
-        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-      onChange(messages);
+  const convUnsub = onSnapshot(
+    doc(db, CONVERSATIONS_COLLECTION, conversationId),
+    (convSnap) => {
+      if (cancelled) return;
+      if (!convSnap.exists() || convSnap.data().userId !== userId) {
+        messagesUnsub?.();
+        messagesUnsub = undefined;
+        onChange([]);
+        onError?.(new Error('No tienes permiso para ver esta conversación'));
+        return;
+      }
+
+      if (messagesUnsub) return;
+
+      const q = query(
+        collection(db, MESSAGES_COLLECTION),
+        where('conversationId', '==', conversationId)
+      );
+
+      messagesUnsub = onSnapshot(
+        q,
+        (snapshot) => {
+          const messages = snapshot.docs
+            .map((d) => {
+              const data = d.data();
+              if (data.userId !== userId) return null;
+
+              return {
+                id: d.id,
+                userId: data.userId,
+                conversationId: data.conversationId,
+                role: data.role as LailaMessageRole,
+                content: data.content as string,
+                createdAt: (data.createdAt as Timestamp)?.toDate() || new Date(),
+                sources: data.sources as string[] | undefined,
+              } as LailaMessage;
+            })
+            .filter((m): m is LailaMessage => m !== null)
+            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+          onChange(messages);
+        },
+        (error) => {
+          console.error('[IaChatConversationService] Error escuchando mensajes:', error);
+          onError?.(error);
+        }
+      );
     },
     (error) => {
-      console.error('[IaChatConversationService] Error escuchando mensajes:', error);
+      console.error('[IaChatConversationService] Error validando conversación:', error);
       onError?.(error);
     }
   );
+
+  return () => {
+    cancelled = true;
+    convUnsub();
+    messagesUnsub?.();
+  };
 };
 
 /**
@@ -220,9 +257,11 @@ export const createLailaConversation = async (
  * Archiva o desarchiva una conversación.
  */
 export const archiveLailaConversation = async (
+  userId: string,
   conversationId: string,
   archived: boolean = true
 ): Promise<void> => {
+  await assertConversationOwner(conversationId, userId);
   await updateDoc(doc(db, CONVERSATIONS_COLLECTION, conversationId), {
     archived,
     lastMessageAt: serverTimestamp(),
@@ -261,9 +300,11 @@ export const addLailaMessage = async (
  * Actualiza el título de una conversación.
  */
 export const updateLailaConversationTitle = async (
+  userId: string,
   conversationId: string,
   title: string
 ): Promise<void> => {
+  await assertConversationOwner(conversationId, userId);
   await updateDoc(doc(db, CONVERSATIONS_COLLECTION, conversationId), {
     title,
   });
@@ -272,7 +313,8 @@ export const updateLailaConversationTitle = async (
 /**
  * Elimina una conversación y todos sus mensajes asociados.
  */
-export const deleteLailaConversation = async (conversationId: string): Promise<void> => {
+export const deleteLailaConversation = async (userId: string, conversationId: string): Promise<void> => {
+  await assertConversationOwner(conversationId, userId);
   const batch = writeBatch(db);
 
   // 1. Buscar y eliminar todos los mensajes de la conversación

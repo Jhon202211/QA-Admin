@@ -15,7 +15,8 @@ import {
 import SaveIcon from '@mui/icons-material/Save';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import { useNotify } from 'react-admin';
+import Alert from '@mui/material/Alert';
+import { useNotify, usePermissions } from 'react-admin';
 import {
   BUILTIN_CHAT_AGENT_ID,
   BUILTIN_TEST_CASE_AGENT_ID,
@@ -30,6 +31,8 @@ import { TEST_CASE_JSON_OUTPUT_CONTRACT } from '../../constants/testCaseAgentPro
 export const AgentDetailPage = () => {
   const { agentId = '' } = useParams();
   const notify = useNotify();
+  const { permissions } = usePermissions();
+  const isAdmin = (permissions as { role?: string } | undefined)?.role === 'admin';
   const [agent, setAgent] = useState<AiAgentRecord | null>(null);
   const [displayName, setDisplayName] = useState('');
   const [description, setDescription] = useState('');
@@ -65,8 +68,15 @@ export const AgentDetailPage = () => {
     void load();
   }, [load]);
 
+  const systemReadOnly = Boolean(agent?.system) && !isAdmin;
+
   const handleSave = async () => {
-    if (!agentId) return;
+    if (!agentId || systemReadOnly) {
+      if (systemReadOnly) {
+        notify('Solo un administrador puede modificar agentes de sistema', { type: 'warning' });
+      }
+      return;
+    }
     setSaving(true);
     try {
       await saveAiAgent(agentId, {
@@ -118,13 +128,19 @@ export const AgentDetailPage = () => {
             variant="contained"
             startIcon={<SaveIcon />}
             onClick={() => void handleSave()}
-            disabled={loading || saving || !dirty}
+            disabled={loading || saving || !dirty || systemReadOnly}
             sx={{ bgcolor: '#FF6B35', '&:hover': { bgcolor: '#e55a28' } }}
           >
             Guardar
           </Button>
         </Stack>
       </Box>
+
+      {systemReadOnly && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Este agente es de sistema: solo un administrador puede editarlo. Consulta <code>docs/firebase-admin-claim.md</code>.
+        </Alert>
+      )}
 
       <Paper variant="outlined" sx={{ p: 2 }}>
         {loading ? (
@@ -134,15 +150,22 @@ export const AgentDetailPage = () => {
         ) : (
           <Stack spacing={2}>
             <FormControlLabel
-              control={<Switch checked={enabled} onChange={(e) => { setEnabled(e.target.checked); markDirty(); }} />}
+              control={
+                <Switch
+                  checked={enabled}
+                  disabled={systemReadOnly}
+                  onChange={(e) => { setEnabled(e.target.checked); markDirty(); }}
+                />
+              }
               label="Agente activo"
             />
-            <TextField label="Nombre visible" value={displayName} onChange={(e) => { setDisplayName(e.target.value); markDirty(); }} fullWidth />
-            <TextField label="Descripción" value={description} onChange={(e) => { setDescription(e.target.value); markDirty(); }} fullWidth multiline minRows={2} />
+            <TextField label="Nombre visible" value={displayName} disabled={systemReadOnly} onChange={(e) => { setDisplayName(e.target.value); markDirty(); }} fullWidth />
+            <TextField label="Descripción" value={description} disabled={systemReadOnly} onChange={(e) => { setDescription(e.target.value); markDirty(); }} fullWidth multiline minRows={2} />
             <TextField
               label="Fragmentos RAG (topK)"
               type="number"
               value={ragTopK}
+              disabled={systemReadOnly}
               onChange={(e) => { setRagTopK(Math.max(1, Number(e.target.value) || 5)); markDirty(); }}
               inputProps={{ min: 1, max: 20 }}
               sx={{ maxWidth: 200 }}
@@ -151,6 +174,7 @@ export const AgentDetailPage = () => {
               <TextField
                 label="Mensaje de bienvenida"
                 value={welcomeMessage}
+                disabled={systemReadOnly}
                 onChange={(e) => { setWelcomeMessage(e.target.value); markDirty(); }}
                 fullWidth
                 multiline
@@ -161,6 +185,7 @@ export const AgentDetailPage = () => {
             <TextField
               label="Instrucciones del sistema"
               value={instructions}
+              disabled={systemReadOnly}
               onChange={(e) => { setInstructions(e.target.value); markDirty(); }}
               fullWidth
               multiline

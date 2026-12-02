@@ -28,8 +28,13 @@ import FolderIcon from '@mui/icons-material/Folder';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { dataProvider } from '../../firebase/dataProvider';
 import { HierarchicalCaseSelector } from '../../components/TestPlanning/HierarchicalCaseSelector';
+import {
+  AUTOMATION_API_BASE_URL,
+  AUTOMATION_SOCKET_URL,
+  automationAuthHeaders,
+} from '../../utils/automationApi';
 
-const SOCKET_URL = 'http://localhost:9000';
+const SOCKET_URL = AUTOMATION_SOCKET_URL;
 
 interface LogEntry {
   type: 'stdout' | 'stderr';
@@ -536,9 +541,9 @@ function RunPlanDialog({ plan, allCases, testResults, onClose, onSaved }: {
     // No abrimos el modal ni ponemos autoStatus a running todavía
 
     try {
-      const res = await fetch('http://localhost:9000/api/tests/execute', {
+      const res = await fetch(`${AUTOMATION_API_BASE_URL}/execute`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid_token' },
+        headers: automationAuthHeaders(),
         body: JSON.stringify({ 
           test_file: testRecord.test_file || testId, 
           planId: plan.id, 
@@ -589,9 +594,9 @@ function RunPlanDialog({ plan, allCases, testResults, onClose, onSaved }: {
 
       setAutoStatus(s => ({ ...s, [testId]: 'running' }));
       try {
-        await fetch('http://localhost:9000/api/tests/execute', {
+        await fetch(`${AUTOMATION_API_BASE_URL}/execute`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer valid_token' },
+          headers: automationAuthHeaders(),
           body: JSON.stringify({ 
             test_file: testRecord.test_file || testId, 
             planId: plan.id, 

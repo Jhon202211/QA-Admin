@@ -7,6 +7,7 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { db } from '../firebase/config';
+import { isCurrentUserAdmin } from '../firebase/permissions';
 import { TEST_CASE_AGENT_INSTRUCTIONS_SEED } from '../constants/testCaseAgentPrompt';
 import {
   DEFAULT_CHAT_DISPLAY_NAME,
@@ -202,6 +203,12 @@ export async function getAiAgent(agentId: string): Promise<AiAgentRecord> {
 }
 
 export async function saveAiAgent(agentId: string, payload: SaveAiAgentInput): Promise<void> {
+  const existing = await getDoc(doc(db, AI_AGENTS_COLLECTION, agentId));
+  const isSystem = existing.exists() && Boolean(existing.data()?.system);
+  if (isSystem && !(await isCurrentUserAdmin())) {
+    throw new Error('Solo un administrador puede modificar agentes de sistema');
+  }
+
   await setDoc(
     doc(db, AI_AGENTS_COLLECTION, agentId),
     {
