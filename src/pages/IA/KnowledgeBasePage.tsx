@@ -31,6 +31,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { useNotify } from 'react-admin';
 import {
@@ -62,6 +63,23 @@ const refreshIndexes = async () => {
   await Promise.all([lailaKnowledgeService.reinitialize(), knowledgeService.reinitialize()]);
 };
 
+const mimeForFilename = (filename: string, fallback?: string) => {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.md')) return 'text/markdown;charset=utf-8';
+  if (lower.endsWith('.txt')) return 'text/plain;charset=utf-8';
+  return fallback || 'application/octet-stream';
+};
+
+const triggerBrowserDownload = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+};
+
 const CategoryTable = ({
   title,
   description,
@@ -70,7 +88,9 @@ const CategoryTable = ({
   onToggle,
   onOpen,
   onReplace,
+  onDownload,
   onDelete,
+  downloadingId,
 }: {
   title: string;
   description: string;
@@ -79,7 +99,9 @@ const CategoryTable = ({
   onToggle: (doc: LailaKnowledgeDoc, enabled: boolean) => void;
   onOpen: (doc: LailaKnowledgeDoc, mode: 'view' | 'edit') => void;
   onReplace: (doc: LailaKnowledgeDoc) => void;
+  onDownload: (doc: LailaKnowledgeDoc) => void;
   onDelete: (doc: LailaKnowledgeDoc) => void;
+  downloadingId: string | null;
 }) => {
   const isPdf = (docMeta: LailaKnowledgeDoc) => docMeta.name.toLowerCase().endsWith('.pdf');
   const countColor =
@@ -164,6 +186,21 @@ const CategoryTable = ({
                       <UploadFileIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
+                  <Tooltip title="Descargar archivo">
+                    <span>
+                      <IconButton
+                        size="small"
+                        onClick={() => onDownload(docMeta)}
+                        disabled={downloadingId === docMeta.id}
+                      >
+                        {downloadingId === docMeta.id ? (
+                          <CircularProgress size={16} />
+                        ) : (
+                          <FileDownloadOutlinedIcon fontSize="small" />
+                        )}
+                      </IconButton>
+                    </span>
+                  </Tooltip>
                   <Tooltip title="Eliminar">
                     <IconButton color="error" size="small" onClick={() => onDelete(docMeta)}>
                       <DeleteOutlineIcon fontSize="small" />
@@ -194,6 +231,7 @@ export const KnowledgeBasePage = () => {
   const [loadingContent, setLoadingContent] = useState(false);
   const [savingContent, setSavingContent] = useState(false);
   const [replacingDoc, setReplacingDoc] = useState<LailaKnowledgeDoc | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const s3Ready = Boolean(getS3Config());
 
   const plataformaDocs = useMemo(
@@ -323,6 +361,44 @@ export const KnowledgeBasePage = () => {
     }
   };
 
+  const handleDownload = async (docMeta: LailaKnowledgeDoc) => {
+    setDownloadingId(docMeta.id);
+    try {
+      if (docMeta.inlineContent) {
+        triggerBrowserDownload(
+          new Blob([docMeta.inlineContent], {
+            type: mimeForFilename(docMeta.name, docMeta.mimeType),
+          }),
+          docMeta.name
+        );
+        notify(`"${docMeta.name}" descargado`, { type: 'success' });
+        return;
+      }
+
+      try {
+        const url = await resolveKnowledgeReadUrl(docMeta);
+        const response = await fetch(url);
+        if (!response.ok) {
+          throw new Error('No se pudo obtener el archivo desde el almacenamiento');
+        }
+        triggerBrowserDownload(await response.blob(), docMeta.name);
+      } catch {
+        const text = await fetchKnowledgeDocText(docMeta);
+        triggerBrowserDownload(
+          new Blob([text], { type: mimeForFilename(docMeta.name, docMeta.mimeType) }),
+          docMeta.name
+        );
+      }
+      notify(`"${docMeta.name}" descargado`, { type: 'success' });
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'No se pudo descargar el archivo', {
+        type: 'error',
+      });
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   const handleReplaceClick = (docMeta: LailaKnowledgeDoc) => {
     if (!s3Ready) {
       notify('Configura AWS S3 para reemplazar archivos', { type: 'warning' });
@@ -433,7 +509,9 @@ export const KnowledgeBasePage = () => {
             onToggle={(doc, enabled) => void handleToggle(doc, enabled)}
             onOpen={(doc, mode) => void handleOpenDocument(doc, mode)}
             onReplace={handleReplaceClick}
+            onDownload={(doc) => void handleDownload(doc)}
             onDelete={(doc) => void handleDelete(doc)}
+            downloadingId={downloadingId}
           />
           <CategoryTable
             title={KNOWLEDGE_CATEGORY_META.historial_reglas.label}
@@ -443,7 +521,9 @@ export const KnowledgeBasePage = () => {
             onToggle={(doc, enabled) => void handleToggle(doc, enabled)}
             onOpen={(doc, mode) => void handleOpenDocument(doc, mode)}
             onReplace={handleReplaceClick}
+            onDownload={(doc) => void handleDownload(doc)}
             onDelete={(doc) => void handleDelete(doc)}
+            downloadingId={downloadingId}
           />
         </>
       )}
