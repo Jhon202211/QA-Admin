@@ -6,6 +6,7 @@ import {
   onSnapshot,
   query,
   serverTimestamp,
+  setDoc,
   Timestamp,
   updateDoc,
   where,
@@ -14,8 +15,54 @@ import {
 import { db } from '../firebase/config';
 import type { LailaMessage, LailaMessageRole, LailaConversation } from '../types/openLaila';
 
-const MESSAGES_COLLECTION = 'openlaila_messages';
-const CONVERSATIONS_COLLECTION = 'openlaila_conversations';
+const MESSAGES_COLLECTION = 'ia_chat_messages';
+const CONVERSATIONS_COLLECTION = 'ia_chat_conversations';
+const LEGACY_MESSAGES_COLLECTION = 'openlaila_messages';
+const LEGACY_CONVERSATIONS_COLLECTION = 'openlaila_conversations';
+
+const migrationStorageKey = (userId: string) => `ia_chat_firestore_migrated_${userId}`;
+
+/**
+ * Copia conversaciones y mensajes del usuario desde colecciones legadas (una vez).
+ */
+export const ensureIaChatFirestoreMigrated = async (userId: string): Promise<void> => {
+  if (typeof localStorage !== 'undefined' && localStorage.getItem(migrationStorageKey(userId)) === 'done') {
+    return;
+  }
+
+  const newConvs = await getDocs(
+    query(collection(db, CONVERSATIONS_COLLECTION), where('userId', '==', userId))
+  );
+  if (!newConvs.empty) {
+    localStorage.setItem(migrationStorageKey(userId), 'done');
+    return;
+  }
+
+  const legacyConvs = await getDocs(
+    query(collection(db, LEGACY_CONVERSATIONS_COLLECTION), where('userId', '==', userId))
+  );
+  if (legacyConvs.empty) {
+    localStorage.setItem(migrationStorageKey(userId), 'done');
+    return;
+  }
+
+  for (const convDoc of legacyConvs.docs) {
+    await setDoc(doc(db, CONVERSATIONS_COLLECTION, convDoc.id), convDoc.data());
+  }
+
+  const legacyMsgs = await getDocs(
+    query(collection(db, LEGACY_MESSAGES_COLLECTION), where('userId', '==', userId))
+  );
+  for (let offset = 0; offset < legacyMsgs.docs.length; offset += 400) {
+    const batch = writeBatch(db);
+    legacyMsgs.docs.slice(offset, offset + 400).forEach((msgDoc) => {
+      batch.set(doc(db, MESSAGES_COLLECTION, msgDoc.id), msgDoc.data());
+    });
+    await batch.commit();
+  }
+
+  localStorage.setItem(migrationStorageKey(userId), 'done');
+};
 
 /**
  * Escucha las conversaciones de un usuario (activas o archivadas).
@@ -49,7 +96,7 @@ export const subscribeToLailaConversations = (
       onChange(conversations);
     },
     (error) => {
-      console.error('[LailaConversationService] Error escuchando conversaciones:', error);
+      console.error('[IaChatConversationService] Error escuchando conversaciones:', error);
       onError?.(error);
     }
   );
@@ -92,7 +139,7 @@ export const subscribeToLailaMessages = (
       onChange(messages);
     },
     (error) => {
-      console.error('[LailaConversationService] Error escuchando mensajes:', error);
+      console.error('[IaChatConversationService] Error escuchando mensajes:', error);
       onError?.(error);
     }
   );

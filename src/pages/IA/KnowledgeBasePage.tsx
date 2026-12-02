@@ -49,7 +49,6 @@ import {
   type LailaKnowledgeDoc,
 } from '../../services/lailaKnowledgeAdminService';
 import { getS3Config } from '../../services/evidenceService';
-import { lailaKnowledgeService } from '../../services/lailaKnowledgeService';
 import { knowledgeService } from '../../services/knowledgeService';
 
 const formatBytes = (bytes: number) => {
@@ -60,7 +59,7 @@ const formatBytes = (bytes: number) => {
 };
 
 const refreshIndexes = async () => {
-  await Promise.all([lailaKnowledgeService.reinitialize(), knowledgeService.reinitialize()]);
+  await knowledgeService.reinitialize();
 };
 
 const mimeForFilename = (filename: string, fallback?: string) => {

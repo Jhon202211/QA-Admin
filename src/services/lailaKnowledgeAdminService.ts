@@ -2,7 +2,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
   getDocs,
   orderBy,
   query,
@@ -61,12 +60,6 @@ export interface LailaKnowledgeDoc {
   category: KnowledgeCategory;
   inlineContent?: string;
   updatedAt: Date | null;
-}
-
-export interface LailaInstructions {
-  content: string;
-  updatedAt: Date | null;
-  source: 'firestore' | 'fallback';
 }
 
 const getExtension = (filename: string) => {
@@ -362,34 +355,3 @@ export const fetchKnowledgeDocText = async (docMeta: LailaKnowledgeDoc): Promise
   return loadKnowledgeFromUrl(url, docMeta.name);
 };
 
-export const getAgentInstructions = async (): Promise<LailaInstructions> => {
-  const snap = await getDoc(doc(db, 'laila_agent_config', 'instructions'));
-  if (snap.exists()) {
-    const data = snap.data();
-    const content = typeof data.content === 'string' ? data.content : '';
-    if (content.trim()) {
-      return {
-        content,
-        updatedAt: data.updatedAt?.toDate?.() ?? null,
-        source: 'firestore',
-      };
-    }
-  }
-
-  return {
-    content: '',
-    updatedAt: null,
-    source: 'fallback',
-  };
-};
-
-export const saveAgentInstructions = async (content: string): Promise<void> => {
-  await setDoc(
-    doc(db, 'laila_agent_config', 'instructions'),
-    {
-      content,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true }
-  );
-};

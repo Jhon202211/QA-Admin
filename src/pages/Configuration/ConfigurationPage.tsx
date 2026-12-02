@@ -21,17 +21,16 @@ import {
   Tab
 } from '@mui/material';
 import SaveIcon from '@mui/icons-material/Save';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import CloudIcon from '@mui/icons-material/Cloud';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
-import Chip from '@mui/material/Chip';
 import InputAdornment from '@mui/material/InputAdornment';
 import IconButton from '@mui/material/IconButton';
 import Visibility from '@mui/icons-material/Visibility';
 import VisibilityOff from '@mui/icons-material/VisibilityOff';
 import Alert from '@mui/material/Alert';
 import { useNotify } from 'react-admin';
+import { loadLlmConfigFromStorage } from '../../utils/qaScopeConfigStorage';
 
 const S3_CORS_POLICY = `[
   {
@@ -98,30 +97,11 @@ export const ConfigurationPage = () => {
     awsSecretAccessKey: '',
     awsRegion: 'us-east-1',
     awsS3Bucket: '',
-    
-    // IA / LLM (multi-proveedor)
-    llmEnabled: false,
-    llmProvider: 'openai' as 'openai' | 'ollama_cloud' | 'deepseek' | 'groq',
-    // OpenAI
-    openaiEnabled: false,    // mantenido por compatibilidad
-    openaiApiKey: '',
-    openaiModel: 'gpt-4o-mini',
-    // Ollama Cloud
-    ollamaApiKey: '',
-    ollamaModel: 'llama3.2',
-    ollamaBaseUrl: 'https://ollama.com/v1',
-    // DeepSeek
-    deepseekApiKey: '',
-    deepseekModel: 'deepseek-chat',
-    deepseekBaseUrl: 'https://api.deepseek.com/v1',
-    // Groq
-    groqApiKey: '',
-    groqModel: 'llama-3.3-70b-versatile',
   });
 
   const handleSave = () => {
-    // Guardar configuración en localStorage
-    localStorage.setItem('qaScopeConfig', JSON.stringify(config));
+    const llm = loadLlmConfigFromStorage();
+    localStorage.setItem('qaScopeConfig', JSON.stringify({ ...config, ...llm }));
     notify('Configuración guardada exitosamente', { type: 'success' });
   };
 
@@ -444,203 +424,7 @@ export const ConfigurationPage = () => {
           </Card>
         </Grid>
 
-        {/* Fila 2: Agente IA (Ancho completo) */}
-        <Grid size={{ xs: 12 }}>
-          <Card sx={{ backgroundColor: isDark ? '#2B2D42' : '#FFFFFF' }}>
-            <CardContent>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <AutoAwesomeIcon sx={{ color: '#FF6B35' }} />
-                  <Typography variant="h6" sx={{ color: 'text.primary', fontWeight: 600 }}>
-                    Agente IA — QA Test Case Architect
-                  </Typography>
-                </Box>
-                <FormControlLabel
-                  control={
-                    <Switch
-                      checked={config.llmEnabled}
-                      onChange={(e) => {
-                        handleConfigChange('llmEnabled', e.target.checked);
-                        handleConfigChange('openaiEnabled', e.target.checked);
-                      }}
-                    />
-                  }
-                  label="Activar Agente"
-                  labelPlacement="start"
-                />
-              </Box>
-              <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
-                Selecciona el proveedor LLM para la generación de casos de prueba con RAG (BM25).
-              </Typography>
-              <Divider sx={{ mb: 3 }} />
-
-              <Grid container spacing={3}>
-                <Grid size={{ xs: 12, md: 4 }}>
-                  <Stack spacing={1.5}>
-                    {(
-                      [
-                        { value: 'openai',       label: 'OpenAI',       color: '#10A37F', desc: 'GPT-4o · GPT-4o Mini' },
-                        { value: 'ollama_cloud', label: 'Ollama Cloud',  color: '#FF6B35', desc: 'LLaMA · Qwen · Mistral' },
-                        { value: 'deepseek',     label: 'DeepSeek',      color: '#4F94EF', desc: 'DeepSeek Chat · Reasoner' },
-                        { value: 'groq',         label: 'Groq',          color: '#F55036', desc: 'Llama · GPT-OSS · Qwen (rápido)' },
-                      ] as const
-                    ).map((p) => (
-                      <Card
-                        key={p.value}
-                        onClick={() => config.llmEnabled && handleConfigChange('llmProvider', p.value)}
-                        sx={{
-                          cursor: config.llmEnabled ? 'pointer' : 'default',
-                          border: `2px solid ${config.llmProvider === p.value && config.llmEnabled ? p.color : 'transparent'}`,
-                          backgroundColor:
-                            config.llmProvider === p.value && config.llmEnabled
-                              ? isDark ? '#1A1C2E' : '#F5F5F5'
-                              : isDark ? '#1A1C2E' : '#FAFAFA',
-                          opacity: config.llmEnabled ? 1 : 0.5,
-                          transition: 'all 0.2s ease',
-                          '&:hover': config.llmEnabled ? { borderColor: p.color, transform: 'translateY(-2px)' } : {},
-                        }}
-                      >
-                        <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
-                            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                              {p.label}
-                            </Typography>
-                            {config.llmProvider === p.value && config.llmEnabled && (
-                              <Chip label="activo" size="small" sx={{ backgroundColor: p.color, color: '#fff', height: 18, fontSize: '0.65rem' }} />
-                            )}
-                          </Box>
-                          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                            {p.desc}
-                          </Typography>
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </Stack>
-                </Grid>
-
-                <Grid size={{ xs: 12, md: 8 }}>
-                  {config.llmEnabled ? (
-                    <Box sx={{ p: 2, borderRadius: 2, border: '1px solid', borderColor: 'divider', height: '100%' }}>
-                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        {config.llmProvider === 'openai' && (
-                          <>
-                            <TextField
-                              fullWidth
-                              type="password"
-                              label="API Key de OpenAI"
-                              value={config.openaiApiKey}
-                              onChange={(e) => handleConfigChange('openaiApiKey', e.target.value)}
-                              placeholder="sk-..."
-                              helperText="Obtén tu API key en platform.openai.com/api-keys"
-                            />
-                            <FormControl fullWidth>
-                              <InputLabel>Modelo</InputLabel>
-                              <Select
-                                value={config.openaiModel}
-                                onChange={(e) => handleConfigChange('openaiModel', e.target.value)}
-                                label="Modelo"
-                              >
-                                <MenuItem value="gpt-4o-mini">GPT-4o Mini — rápido y económico</MenuItem>
-                                <MenuItem value="gpt-4o">GPT-4o — máxima capacidad</MenuItem>
-                                <MenuItem value="gpt-4-turbo">GPT-4 Turbo</MenuItem>
-                              </Select>
-                            </FormControl>
-                          </>
-                        )}
-
-                        {config.llmProvider === 'ollama_cloud' && (
-                          <>
-                            <TextField
-                              fullWidth
-                              type="password"
-                              label="API Key de Ollama"
-                              value={config.ollamaApiKey}
-                              onChange={(e) => handleConfigChange('ollamaApiKey', e.target.value)}
-                              placeholder="ollama_..."
-                            />
-                            <TextField
-                              fullWidth
-                              label="Modelo"
-                              value={config.ollamaModel}
-                              onChange={(e) => handleConfigChange('ollamaModel', e.target.value)}
-                              placeholder="llama3.2"
-                            />
-                            <TextField
-                              fullWidth
-                              label="URL base (opcional)"
-                              value={config.ollamaBaseUrl}
-                              onChange={(e) => handleConfigChange('ollamaBaseUrl', e.target.value)}
-                            />
-                          </>
-                        )}
-
-                        {config.llmProvider === 'deepseek' && (
-                          <>
-                            <TextField
-                              fullWidth
-                              type="password"
-                              label="API Key de DeepSeek"
-                              value={config.deepseekApiKey}
-                              onChange={(e) => handleConfigChange('deepseekApiKey', e.target.value)}
-                              placeholder="sk-..."
-                            />
-                            <FormControl fullWidth>
-                              <InputLabel>Modelo</InputLabel>
-                              <Select
-                                value={config.deepseekModel}
-                                onChange={(e) => handleConfigChange('deepseekModel', e.target.value)}
-                                label="Modelo"
-                              >
-                                <MenuItem value="deepseek-chat">DeepSeek Chat</MenuItem>
-                                <MenuItem value="deepseek-reasoner">DeepSeek Reasoner</MenuItem>
-                              </Select>
-                            </FormControl>
-                          </>
-                        )}
-
-                        {config.llmProvider === 'groq' && (
-                          <>
-                            <TextField
-                              fullWidth
-                              type="password"
-                              label="API Key de Groq"
-                              value={config.groqApiKey}
-                              onChange={(e) => handleConfigChange('groqApiKey', e.target.value)}
-                              placeholder="gsk_..."
-                              helperText="Obtén tu API key en console.groq.com/keys"
-                            />
-                            <FormControl fullWidth>
-                              <InputLabel>Modelo</InputLabel>
-                              <Select
-                                value={config.groqModel}
-                                onChange={(e) => handleConfigChange('groqModel', e.target.value)}
-                                label="Modelo"
-                              >
-                                <MenuItem value="llama-3.3-70b-versatile">Llama 3.3 70B Versatile</MenuItem>
-                                <MenuItem value="openai/gpt-oss-120b">GPT-OSS 120B</MenuItem>
-                                <MenuItem value="openai/gpt-oss-20b">GPT-OSS 20B — rápido</MenuItem>
-                                <MenuItem value="qwen/qwen3-32b">Qwen3 32B</MenuItem>
-                                <MenuItem value="llama-3.1-8b-instant">Llama 3.1 8B Instant — más económico</MenuItem>
-                              </Select>
-                            </FormControl>
-                          </>
-                        )}
-                      </Box>
-                    </Box>
-                  ) : (
-                    <Box sx={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px dashed', borderColor: 'divider', borderRadius: 2, p: 4 }}>
-                      <Typography variant="body2" sx={{ color: 'text.secondary', textAlign: 'center' }}>
-                        Activa el Agente IA para configurar el proveedor de lenguaje.
-                      </Typography>
-                    </Box>
-                  )}
-                </Grid>
-              </Grid>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        {/* Fila 3: AWS S3 (Ancho completo) */}
+        {/* Fila 2: AWS S3 (Ancho completo) */}
         <Grid size={{ xs: 12 }}>
           <Card sx={{ backgroundColor: isDark ? '#2B2D42' : '#FFFFFF' }}>
             <CardContent>

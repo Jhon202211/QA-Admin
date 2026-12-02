@@ -43,7 +43,14 @@ import { useNotify } from 'react-admin';
 import { auth } from '../../firebase/config';
 import { askLaila, LAILA_USER_ROLE_LABELS } from '../../services/lailaChatService';
 import type { LailaUserRole } from '../../services/lailaChatService';
-import { lailaKnowledgeService } from '../../services/lailaKnowledgeService';
+import { BUILTIN_CHAT_AGENT_ID, getAiAgent } from '../../services/aiAgentsService';
+import { ensureIaChatFirestoreMigrated } from '../../services/lailaConversationService';
+import { knowledgeService } from '../../services/knowledgeService';
+import {
+  applyDisplayNameTemplate,
+  DEFAULT_CHAT_DISPLAY_NAME,
+  DEFAULT_CHAT_WELCOME_TEMPLATE,
+} from '../../utils/qaScopeConfigStorage';
 import {
   addLailaMessage,
   subscribeToLailaMessages,
@@ -56,11 +63,17 @@ import {
 } from '../../services/lailaConversationService';
 import type { LailaMessage, LailaConversation } from '../../types/openLaila';
 
-const ROLE_STORAGE_KEY = 'openlaila_user_role';
-const conversationStorageKey = (userId: string) => `openlaila_current_conversation_${userId}`;
-
-const WELCOME_MESSAGE =
-  '¡Hola! Soy **OpenLaila**, tu asistente de soporte. Puedo responder preguntas basándome en la base de conocimiento de la plataforma. ¿En qué puedo ayudarte hoy?';
+const ROLE_STORAGE_KEY = 'ia_chat_user_role';
+const LEGACY_ROLE_STORAGE_KEY = 'openlaila_user_role';
+const conversationStorageKey = (userId: string) => {
+  const key = `ia_chat_current_conversation_${userId}`;
+  const legacyKey = `openlaila_current_conversation_${userId}`;
+  const legacyValue = localStorage.getItem(legacyKey);
+  if (legacyValue && !localStorage.getItem(key)) {
+    localStorage.setItem(key, legacyValue);
+  }
+  return key;
+};
 
 export const ChatbotPage = () => {
   const theme = useTheme();
@@ -83,8 +96,15 @@ export const ChatbotPage = () => {
     docs: 0,
     chunks: 0,
   });
-  const [userRole, setUserRole] = useState<LailaUserRole>(
-    () => (localStorage.getItem(ROLE_STORAGE_KEY) as LailaUserRole) || 'empleado'
+  const [userRole, setUserRole] = useState<LailaUserRole>(() => {
+    const stored =
+      (localStorage.getItem(ROLE_STORAGE_KEY) as LailaUserRole | null) ??
+      (localStorage.getItem(LEGACY_ROLE_STORAGE_KEY) as LailaUserRole | null);
+    return stored || 'empleado';
+  });
+  const [assistantName, setAssistantName] = useState(DEFAULT_CHAT_DISPLAY_NAME);
+  const [welcomeMessage, setWelcomeMessage] = useState(
+    applyDisplayNameTemplate(DEFAULT_CHAT_WELCOME_TEMPLATE, DEFAULT_CHAT_DISPLAY_NAME)
   );
 
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
@@ -104,14 +124,37 @@ export const ChatbotPage = () => {
   const migrationStartedRef = useRef(false);
 
   useEffect(() => {
-    lailaKnowledgeService.initialize().then(() => {
+    knowledgeService.initialize().then(() => {
       setKbStatus({
-        ready: lailaKnowledgeService.isReady,
-        docs: lailaKnowledgeService.documentCount,
-        chunks: lailaKnowledgeService.chunkCount,
+        ready: knowledgeService.isReady,
+        docs: knowledgeService.documentCount,
+        chunks: knowledgeService.chunkCount,
       });
     });
   }, []);
+
+  useEffect(() => {
+    void getAiAgent(BUILTIN_CHAT_AGENT_ID)
+      .then((profile) => {
+        const name = profile.displayName.trim() || DEFAULT_CHAT_DISPLAY_NAME;
+        const template = profile.welcomeMessage.trim() || DEFAULT_CHAT_WELCOME_TEMPLATE;
+        setAssistantName(name);
+        setWelcomeMessage(applyDisplayNameTemplate(template, name));
+      })
+      .catch(() => {
+        setAssistantName(DEFAULT_CHAT_DISPLAY_NAME);
+        setWelcomeMessage(
+          applyDisplayNameTemplate(DEFAULT_CHAT_WELCOME_TEMPLATE, DEFAULT_CHAT_DISPLAY_NAME)
+        );
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!uid) return;
+    void ensureIaChatFirestoreMigrated(uid).catch((e) => {
+      console.warn('[Chat] migración de historial:', e);
+    });
+  }, [uid]);
 
   // Suscribirse a conversaciones activas
   useEffect(() => {
@@ -246,7 +289,7 @@ export const ChatbotPage = () => {
         'assistant',
         `Ocurrió un error al generar la respuesta: ${msg}`
       ).catch(() => {});
-      notify('Error al consultar a OpenLaila', { type: 'error' });
+      notify(`Error al consultar a ${assistantName}`, { type: 'error' });
     } finally {
       setSending(false);
     }
@@ -346,14 +389,14 @@ export const ChatbotPage = () => {
             Chatbot
           </Typography>
           <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
-            Asistente OpenLaila con base de conocimiento propia (RAG sobre documentos MD/PDF).
+            Chat del agente «{assistantName}» (IA → Agentes). Misma base de conocimiento que el resto de agentes.
           </Typography>
         </Box>
         <Stack direction="row" spacing={1} alignItems="center">
           <FormControl size="small" sx={{ minWidth: 180 }}>
-            <InputLabel id="openlaila-role-label">Rol simulado</InputLabel>
+            <InputLabel id="ia-chat-role-label">Rol simulado</InputLabel>
             <Select
-              labelId="openlaila-role-label"
+              labelId="ia-chat-role-label"
               label="Rol simulado"
               value={userRole}
               onChange={handleRoleChange}
@@ -408,9 +451,9 @@ export const ChatbotPage = () => {
       {activeTab === 0 && conversations.length > 0 && (
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
           <FormControl size="small" sx={{ minWidth: 280 }}>
-            <InputLabel id="openlaila-conversation-label">Conversación activa</InputLabel>
+            <InputLabel id="ia-chat-conversation-label">Conversación activa</InputLabel>
             <Select
-              labelId="openlaila-conversation-label"
+              labelId="ia-chat-conversation-label"
               label="Conversación activa"
               value={currentConversationId ?? ''}
               onChange={(event) => {
@@ -459,7 +502,7 @@ export const ChatbotPage = () => {
           <>
             <Box sx={{ flex: 1, overflowY: 'auto', p: 3 }}>
               <Stack spacing={2}>
-                <MessageBubble role="assistant" content={WELCOME_MESSAGE} isDark={isDark} />
+                <MessageBubble role="assistant" content={welcomeMessage} isDark={isDark} />
 
                 {messages.map((m) => (
                   <MessageBubble key={m.id} role={m.role} content={m.content} sources={m.sources} isDark={isDark} />
@@ -472,7 +515,7 @@ export const ChatbotPage = () => {
                     </Avatar>
                     <CircularProgress size={16} />
                     <Typography variant="body2" color="text.secondary">
-                      OpenLaila está escribiendo…
+                      {assistantName} está escribiendo…
                     </Typography>
                   </Box>
                 )}
@@ -493,7 +536,7 @@ export const ChatbotPage = () => {
                 fullWidth
                 multiline
                 maxRows={5}
-                placeholder="Escribe tu pregunta para OpenLaila…"
+                placeholder={`Escribe tu pregunta para ${assistantName}…`}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}

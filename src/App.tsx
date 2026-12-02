@@ -4,7 +4,9 @@ import { BrowserRouter, Navigate, Route, useLocation } from 'react-router-dom';
 import { Dashboard } from './pages/Dashboard/DashboardPage';
 import { ChatbotPage } from './pages/IA/ChatbotPage';
 import { KnowledgeBasePage } from './pages/IA/KnowledgeBasePage';
-import { AgentInstructionsPage } from './pages/IA/AgentInstructionsPage';
+import { LlmIntegrationPage } from './pages/IA/LlmIntegrationPage';
+import { AgentsPage } from './pages/IA/AgentsPage';
+import { AgentDetailPage } from './pages/IA/AgentDetailPage';
 import { authProvider, resumeAuthSession } from './firebase/auth';
 import { dataProvider } from './firebase/dataProvider';
 import { Typography, Box, useTheme, useMediaQuery } from '@mui/material';
@@ -243,7 +245,10 @@ function App() {
             <Route path="/ia" element={<Navigate to="/ia/chatbot" replace />} />
             <Route path="/ia/chatbot" element={<ChatbotPage />} />
             <Route path="/ia/conocimiento" element={<KnowledgeBasePage />} />
-            <Route path="/ia/instrucciones" element={<AgentInstructionsPage />} />
+            <Route path="/ia/agentes" element={<AgentsPage />} />
+            <Route path="/ia/agentes/:agentId" element={<AgentDetailPage />} />
+            <Route path="/ia/instrucciones" element={<Navigate to="/ia/agentes/chat-default" replace />} />
+            <Route path="/ia/integracion-llm" element={<LlmIntegrationPage />} />
             <Route path="/openlaila" element={<Navigate to="/ia/chatbot" replace />} />
             <Route path="/openlaila/*" element={<Navigate to="/ia/chatbot" replace />} />
           </CustomRoutes>

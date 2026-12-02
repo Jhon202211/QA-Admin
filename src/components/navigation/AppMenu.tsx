@@ -20,6 +20,7 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
 import PsychologyIcon from '@mui/icons-material/Psychology';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import ChatIcon from '@mui/icons-material/Chat';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -148,10 +149,18 @@ export const AppMenu = () => {
               onClick={handleNavClick}
             />
             <MenuLinkItem
-              to="/ia/instrucciones"
-              label="Instrucciones del agente"
+              to="/ia/agentes"
+              label="Agentes"
               icon={<PsychologyIcon fontSize="small" />}
-              active={location.pathname.startsWith('/ia/instrucciones')}
+              active={location.pathname.startsWith('/ia/agentes') || location.pathname.startsWith('/ia/instrucciones')}
+              nested
+              onClick={handleNavClick}
+            />
+            <MenuLinkItem
+              to="/ia/integracion-llm"
+              label="Integración LLM"
+              icon={<AutoAwesomeIcon fontSize="small" />}
+              active={location.pathname.startsWith('/ia/integracion-llm')}
               nested
               onClick={handleNavClick}
             />

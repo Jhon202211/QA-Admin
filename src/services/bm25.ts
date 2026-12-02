@@ -56,7 +56,7 @@ export function chunkText(
  * Parámetros estándar: k1=1.5, b=0.75.
  *
  * Motor genérico reutilizado por los distintos knowledge bases de la app
- * (agente de generación de casos de prueba, OpenLaila, etc.).
+ * (agentes de IA que consumen la base de conocimiento).
  */
 export class BM25Index {
   private readonly k1 = 1.5;

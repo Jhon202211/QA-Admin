@@ -12,7 +12,7 @@ Panel de administración para gestionar pruebas de calidad, planificación de te
 | **QA Test Case Architect Agent** | Agente IA que genera casos de prueba siguiendo la Taxonomía Oficial de QA con RAG (BM25) |
 | **Planificación** | Creación y seguimiento de planes de prueba |
 | **Automatización** | Gestión y ejecución local de scripts Playwright con logs en vivo |
-| **OpenLaila** | Chatbot de soporte conversacional con base de conocimiento propia en PDF (RAG con BM25) e historial persistente en Firestore |
+| **Chat de IA** | Chat conversacional con agente configurable (instrucciones en Firestore), RAG (BM25) e historial en Firestore |
 | **Dashboard** | Métricas y estado general del QA |
 
 ---
@@ -138,26 +138,27 @@ Administrables en **IA → Base de conocimiento**:
 ### Agregar o actualizar conocimiento
 
 Desde **IA → Base de conocimiento**: subir a S3, ver/editar contenido y activar/desactivar documentos.
-Las instrucciones del chatbot se editan en **IA → Instrucciones del agente** (Firestore).
+Los agentes (nombre, bienvenida, instrucciones, topK) se administran en **IA → Agentes** (Firestore `ai_agents`).
 
 ---
 
 ## Módulo IA (Chatbot, conocimiento e instrucciones)
 
 El menú **IA** agrupa:
-- **Chatbot** (`/ia/chatbot`): asistente OpenLaila con RAG
+- **Chatbot** (`/ia/chatbot`): vista de chat del agente conversacional configurado (RAG)
 - **Base de conocimiento** (`/ia/conocimiento`): catálogo por bloques (plataforma / historial y reglas)
-- **Instrucciones del agente** (`/ia/instrucciones`): system prompt editable en Firestore
+- **Agentes** (`/ia/agentes`): registro de plantillas (chat, arquitecto de casos, personalizados)
+- **Integración LLM** (`/ia/integracion-llm`): proveedor, API keys y modelo (`localStorage` → `qaScopeConfig`)
 
-- **Modelo de IA**: misma configuración de **Configuración → Integraciones** (`getLLMConfig()`).
-- **Historial**: Firestore (`openlaila_conversations`, `openlaila_messages`).
-- **Rol simulado**: reemplaza `{user_rol}` en las instrucciones.
+- **Modelo de IA**: `getLLMConfig()` lee la configuración guardada en **IA → Integración LLM**.
+- **Historial de chat**: colecciones `ia_chat_conversations` / `ia_chat_messages` (migración automática desde `openlaila_*`).
+- **Rol simulado**: reemplaza `{user_rol}` en las instrucciones; `{displayName}` en el mensaje de bienvenida.
 
 ---
 
-## Configuración del Agente IA
+## Integración LLM
 
-El agente se configura desde **Configuración → Integraciones** en la UI (se almacena en `localStorage` bajo la clave `qaScopeConfig`). Soporta múltiples proveedores de LLM:
+La integración con proveedores se configura en **IA → Integración LLM** (almacenado en `localStorage` bajo `qaScopeConfig`). Soporta múltiples proveedores:
 
 | Proveedor | Modelos disponibles | Notas |
 |---|---|---|

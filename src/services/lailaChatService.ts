@@ -1,13 +1,18 @@
 import { callChatCompletion, getLLMConfig } from './aiService';
 import type { ChatMessage } from './aiService';
 import { lailaKnowledgeService } from './lailaKnowledgeService';
-import { getAgentInstructions } from './lailaKnowledgeAdminService';
+import {
+  BUILTIN_CHAT_AGENT_ID,
+  getAiAgent,
+  invalidateAgentCache,
+  loadAgentInstructions,
+} from './aiAgentsService';
 import type { LailaMessage } from '../types/openLaila';
 
 /**
  * Fallback usado solo si no hay instrucciones guardadas en Firestore.
  */
-const FALLBACK_INSTRUCTIONS = `Eres "OpenLaila", el asistente virtual de soporte de QAScope.
+const FALLBACK_INSTRUCTIONS = `Eres el asistente virtual de soporte configurado en QAScope.
 
 Tu objetivo es ayudar a los usuarios de la plataforma respondiendo sus dudas de forma clara, amable y profesional, basándote PRINCIPALMENTE en la base de conocimiento que se te proporciona como contexto.
 
@@ -42,8 +47,8 @@ let instructionsPromise: Promise<string> | null = null;
 
 async function loadInstructions(): Promise<string> {
   if (!instructionsPromise) {
-    instructionsPromise = getAgentInstructions()
-      .then((result) => result.content.trim() || FALLBACK_INSTRUCTIONS)
+    instructionsPromise = loadAgentInstructions(BUILTIN_CHAT_AGENT_ID)
+      .then((content) => content.trim() || FALLBACK_INSTRUCTIONS)
       .catch(() => FALLBACK_INSTRUCTIONS);
   }
   return instructionsPromise;
@@ -52,6 +57,7 @@ async function loadInstructions(): Promise<string> {
 /** Invalida el cache de instrucciones (llamar tras guardar en admin). */
 export function invalidateLailaInstructionsCache(): void {
   instructionsPromise = null;
+  invalidateAgentCache(BUILTIN_CHAT_AGENT_ID);
 }
 
 function buildSystemPrompt(
@@ -76,7 +82,7 @@ export interface LailaReply {
 }
 
 /**
- * Genera la respuesta de OpenLaila para un nuevo mensaje del usuario,
+ * Genera la respuesta del agente conversacional para un nuevo mensaje del usuario,
  * recuperando contexto relevante de la base de conocimiento (BM25) y usando
  * el mismo proveedor/modelo de IA configurado para "Pruebas manuales".
  *
@@ -87,11 +93,13 @@ export const askLaila = async (
   userMessage: string,
   history: LailaMessage[],
   userRole: LailaUserRole = 'empleado',
-  topK = 5
+  topK?: number
 ): Promise<LailaReply> => {
+  const chatAgent = await getAiAgent(BUILTIN_CHAT_AGENT_ID);
+  const ragTopK = topK ?? chatAgent.ragTopK;
   const [instructions, contextChunks] = await Promise.all([
     loadInstructions(),
-    lailaKnowledgeService.retrieve(userMessage, topK),
+    lailaKnowledgeService.retrieve(userMessage, ragTopK),
   ]);
   const sources = Array.from(new Set(contextChunks.map((c) => c.source)));
 
@@ -100,7 +108,7 @@ export const askLaila = async (
   if (!config) {
     return {
       content:
-        'Todavía no tengo un modelo de IA configurado. Pide a un administrador que active y configure la IA en **Configuración → Integraciones** (es la misma configuración que usa el generador de casos de prueba). Mientras tanto, no puedo responder preguntas basadas en la base de conocimiento.',
+        'Todavía no tengo un modelo de IA configurado. Pide a un administrador que active y configure la integración en **IA → Integración LLM**. Mientras tanto, no puedo responder preguntas basadas en la base de conocimiento.',
       sources: [],
     };
   }
